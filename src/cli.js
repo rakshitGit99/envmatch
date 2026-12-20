@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { parseEnv } from './parse.js';
 import { compareEnv } from './compare.js';
 import { formatValue } from './format.js';
+import { suggestKeys } from './suggest.js';
 
 const HELP = `envmatch - check that your .env matches .env.example
 
@@ -113,6 +114,8 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
 
   if (args.quiet) return code;
 
+  const suggestions = suggestKeys(result.missing, result.extra);
+
   if (args.json) {
     stdout.write(
       JSON.stringify(
@@ -122,6 +125,7 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
           example: args.example,
           ...result,
           fixed,
+          suggestions,
           // Line numbers only: an invalid line may still contain a secret.
           invalid: {
             env: files.env.invalid.map(({ line }) => ({ line })),
@@ -143,10 +147,13 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
   const dim = (s) => c(2, s);
 
   const lines = [];
-  const section = (title, keys, color) => {
+  const section = (title, keys, color, hintFor) => {
     if (keys.length === 0) return;
     lines.push(color(`${title} (${keys.length}):`));
-    for (const k of keys) lines.push(`  - ${k}`);
+    for (const k of keys) {
+      const hint = hintFor?.(k);
+      lines.push(hint ? `  - ${k}   ${dim(`(did you mean ${hint}?)`)}` : `  - ${k}`);
+    }
   };
 
   if (args.fix && !envExists) lines.push(green(`Created ${args.env} from ${args.example}`));
@@ -154,7 +161,7 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
   if (fixed.length > 0) {
     lines.push(dim(`  Values were copied from ${args.example}: replace any placeholders.`));
   }
-  section(`Missing in ${args.env}`, result.missing, red);
+  section(`Missing in ${args.env}`, result.missing, red, (k) => suggestions[k]);
   section(`Not in ${args.example}`, result.extra, args.strict ? red : yellow);
   section(`Empty in ${args.env}`, result.empty, args.strict ? red : yellow);
 

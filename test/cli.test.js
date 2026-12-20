@@ -110,3 +110,18 @@ test('warns about invalid lines', () => {
   assert.equal(r.code, 0);
   assert.match(r.out, /bad\.env:2 is not a valid/);
 });
+
+test('suggests likely typos for missing keys in text and --json output', () => {
+  const env = write('typo.env', 'REDIS_ULR=redis://localhost');
+  const ex = write('typo.example', 'REDIS_URL=');
+
+  const textRes = capture(['-e', env, '-x', ex]);
+  assert.equal(textRes.code, 1);
+  assert.match(textRes.out, /- REDIS_URL\s+\(did you mean REDIS_ULR\?\)/);
+
+  const jsonRes = capture(['-e', env, '-x', ex, '--json']);
+  assert.equal(jsonRes.code, 1);
+  assert.deepEqual(JSON.parse(jsonRes.out).suggestions, {
+    REDIS_URL: 'REDIS_ULR',
+  });
+});
