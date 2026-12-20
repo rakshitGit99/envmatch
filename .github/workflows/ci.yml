@@ -34,6 +34,13 @@ jobs:
           env: sample.env
           example: sample.env.example
           strict: 'true'
+      - name: Action checks several env files
+        uses: ./
+        with:
+          env: |
+            sample.env
+            sample.env
+          example: sample.env.example
       - name: Action fails when a key is missing
         id: mismatch
         continue-on-error: true
