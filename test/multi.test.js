@@ -34,7 +34,8 @@ test('checks every --env file and passes when all match', () => {
   const b = write('.env.test', 'A=3\nB=4\n');
   const r = capture(['-x', ex, '-e', a, '-e', b]);
   assert.equal(r.code, 0);
-  assert.match(r.out, new RegExp(`✓ ${a.replace(/[.]/g, '\\.')} matches`));
+  // Plain text, not a regex: Windows paths contain backslashes.
+  assert.ok(r.out.includes(`✓ ${a} matches`));
   assert.match(r.out, /\.env\.test matches/);
 });
 
