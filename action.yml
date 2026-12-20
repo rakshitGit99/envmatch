@@ -7,7 +7,7 @@ branding:
 
 inputs:
   env:
-    description: env file to check
+    description: env file(s) to check; put several on separate lines
     required: false
     default: .env
   example:
@@ -28,6 +28,10 @@ runs:
         ENVMATCH_EXAMPLE: ${{ inputs.example }}
         ENVMATCH_STRICT: ${{ inputs.strict }}
       run: |
-        args=(--env "$ENVMATCH_ENV" --example "$ENVMATCH_EXAMPLE")
+        args=(--example "$ENVMATCH_EXAMPLE")
+        while IFS= read -r f; do
+          f="${f#"${f%%[![:space:]]*}"}"; f="${f%"${f##*[![:space:]]}"}"
+          if [ -n "$f" ]; then args+=(--env "$f"); fi
+        done <<< "$ENVMATCH_ENV"
         if [ "$ENVMATCH_STRICT" = "true" ]; then args+=(--strict); fi
         node "$GITHUB_ACTION_PATH/bin/envmatch.js" "${args[@]}"

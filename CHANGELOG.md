@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- Check several env files at once: repeat `--env` (`-e .env -e .env.test`). Each file gets its own report; the exit code is 1 if any file has missing keys; `--fix` fixes each file; `--json` returns a `files` array (single-file JSON output is unchanged) ([#1](https://github.com/rakshitGit99/envmatch/issues/1))
+- GitHub Action: the `env` input accepts several files, one per line
+
 ## 0.2.1
 
 - Security: `--json` output no longer includes the text of invalid lines (it could contain a secret); only line numbers are reported

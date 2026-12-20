@@ -48,6 +48,7 @@ Requires Node.js 18.11 or newer.
 ```bash
 envmatch                              # compare .env with .env.example
 envmatch -e .env.local                # check a different env file
+envmatch -e .env -e .env.test         # check several env files at once
 envmatch -x config/.env.template      # use a different example file
 envmatch --strict                     # also fail on extra and empty keys
 envmatch --fix                        # add missing keys to .env (or create it)
@@ -56,7 +57,7 @@ envmatch --json                       # machine-readable output
 
 | Option | Short | Description | Default |
 |---|---|---|---|
-| `--env <file>` | `-e` | env file to check | `.env` |
+| `--env <file>` | `-e` | env file to check; repeat to check several files | `.env` |
 | `--example <file>` | `-x` | example file to check against | `.env.example` |
 | `--strict` | `-s` | also fail on extra keys and empty values | off |
 | `--fix` | `-f` | add missing keys to the env file using the example's values; creates the file if needed | off |
@@ -80,8 +81,20 @@ Lines that aren't valid `KEY=value` assignments are reported as warnings, with t
 | Code | Meaning |
 |---|---|
 | `0` | everything matches |
-| `1` | keys are missing (or, with `--strict`, extra or empty keys were found) |
+| `1` | keys are missing in any file (or, with `--strict`, extra or empty keys were found) |
 | `2` | usage error, or a file could not be found or read |
+
+### Checking several env files
+
+```console
+$ npx @rakshitgit99/envmatch -e .env -e .env.test
+✓ .env matches .env.example (3 keys)
+
+Missing in .env.test (1):
+  - API_KEY
+```
+
+Each file gets its own report, and the exit code is `1` if any file has missing keys. `--fix` fixes every file. With `--json`, the output has a `files` array with one result per file (with a single file, the JSON shape is the same as before).
 
 ### Fixing a stale `.env`
 
@@ -100,9 +113,9 @@ Added to .env (2):
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: rakshitGit99/envmatch@v0.2.1
+- uses: rakshitGit99/envmatch@v0.3.0
   with:
-    env: .env.ci            # default: .env
+    env: .env.ci            # default: .env (several files: one per line)
     example: .env.example   # default: .env.example
     strict: 'true'          # default: 'false'
 ```

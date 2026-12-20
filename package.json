@@ -1,6 +1,6 @@
 {
   "name": "@rakshitgit99/envmatch",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Check that your .env matches .env.example: catch missing, extra and empty keys locally and in CI",
   "type": "module",
   "bin": {
