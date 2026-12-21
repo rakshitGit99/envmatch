@@ -23,6 +23,13 @@ test('handles quoted values', () => {
   });
 });
 
+test('an empty value followed by a comment is empty', () => {
+  const { vars, comments } = parseEnv('A= # fill me in\nB=#notacomment\n');
+  assert.equal(vars.get('A'), '');
+  assert.deepEqual(comments.get('A'), { text: 'fill me in', line: 1 });
+  assert.equal(vars.get('B'), '');
+});
+
 test('strips inline comments from unquoted values only', () => {
   assert.deepEqual(vars('A=value # comment\nB=pa#ss'), { A: 'value', B: 'pa#ss' });
 });
