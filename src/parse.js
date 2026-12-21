@@ -9,6 +9,9 @@
 //   line"                    (double or single quotes spanning lines)
 //   # full-line comments and blank lines are ignored
 //
+// The inline comment after a value (if any) is kept in `comments`, keyed by
+// variable, as { text, line }. envmatch reads type hints from it.
+//
 // Lines that are not valid assignments are collected in `invalid` with their
 // line number, so the CLI can warn about them instead of silently skipping.
 
@@ -16,6 +19,7 @@ const KEY_RE = /^[A-Za-z_][A-Za-z0-9_.-]*$/;
 
 export function parseEnv(text) {
   const vars = new Map();
+  const comments = new Map();
   const invalid = [];
   const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/);
 
@@ -40,6 +44,7 @@ export function parseEnv(text) {
 
     let rest = line.slice(eq + 1).trim();
     let value;
+    let comment = null;
     const quote = rest[0];
 
     if (quote === '"' || quote === "'") {
@@ -59,18 +64,24 @@ export function parseEnv(text) {
         continue;
       }
       value = body.slice(0, close);
+      const after = body.slice(close + 1).trim();
+      if (after.startsWith('#')) comment = after.slice(1).trim();
       if (quote === '"') {
         value = value.replace(/\\([n"\\])/g, (_, c) => (c === 'n' ? '\n' : c));
       }
     } else {
-      const hash = rest.search(/\s#/);
+      // `KEY= # comment` is an empty value followed by a comment.
+      const hash = rest.startsWith('#') ? 0 : rest.search(/\s#/);
       value = (hash === -1 ? rest : rest.slice(0, hash)).trim();
+      if (hash !== -1) comment = rest.slice(hash).trim().slice(1).trim();
     }
 
     vars.set(key, value);
+    if (comment !== null) comments.set(key, { text: comment, line: lineNo });
+    else comments.delete(key);
   }
 
-  return { vars, invalid };
+  return { vars, comments, invalid };
 }
 
 function findClosingQuote(s, quote) {

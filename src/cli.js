@@ -3,6 +3,7 @@ import { parseArgs } from 'node:util';
 import { parseEnv } from './parse.js';
 import { compareEnv } from './compare.js';
 import { formatValue } from './format.js';
+import { typeHints, checkTypes, TYPES } from './types.js';
 
 const HELP = `envmatch - check that your .env matches .env.example
 
@@ -21,9 +22,15 @@ Options:
   -h, --help             show this help
   -v, --version          show the version
 
+Type hints:
+  Add "# type: <type>" after a value in the example file to check it:
+    PORT=3000  # type: number
+  Types: ${TYPES.join(', ')}. Values with the wrong type fail the check.
+
 Exit codes:
   0  everything matches
-  1  keys are missing in any file (or, with --strict, extra or empty keys found)
+  1  keys are missing or have the wrong type in any file
+     (or, with --strict, extra or empty keys found)
   2  usage error or a file could not be read
 `;
 
@@ -56,7 +63,7 @@ function fixFile(path, exists, missing, example, examplePath) {
   }
 }
 
-function checkFile(path, example, args) {
+function checkFile(path, example, hints, args) {
   const exists = existsSync(path);
   if (!exists && !args.fix) throw new CliError(`cannot find ${path}`);
 
@@ -71,11 +78,21 @@ function checkFile(path, example, args) {
     result = compareEnv(parsed.vars, example.vars);
   }
 
+  const wrongType = checkTypes(parsed.vars, hints);
   const failed =
     result.missing.length > 0 ||
+    wrongType.length > 0 ||
     (args.strict && (result.extra.length > 0 || result.empty.length > 0));
 
-  return { env: path, created: !exists, ok: !failed, ...result, fixed, invalid: parsed.invalid };
+  return {
+    env: path,
+    created: !exists,
+    ok: !failed,
+    ...result,
+    wrongType,
+    fixed,
+    invalid: parsed.invalid,
+  };
 }
 
 // Line numbers only: an invalid line may still contain a secret.
@@ -114,15 +131,17 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
 
   const envPaths = [...new Set(args.env)];
   let example;
+  let types;
   const results = [];
   try {
     if (!existsSync(args.example)) throw new CliError(`cannot find ${args.example}`);
     example = readEnvFile(args.example);
+    types = typeHints(example.comments);
     // Check every file exists first, so a typo fails before anything is written.
     if (!args.fix) {
       for (const p of envPaths) if (!existsSync(p)) throw new CliError(`cannot find ${p}`);
     }
-    for (const p of envPaths) results.push(checkFile(p, example, args));
+    for (const p of envPaths) results.push(checkFile(p, example, types.hints, args));
   } catch (err) {
     if (!(err instanceof CliError)) throw err;
     stderr.write(`envmatch: ${err.message}\n`);
@@ -141,6 +160,7 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
       missing: r.missing,
       extra: r.extra,
       empty: r.empty,
+      wrongType: r.wrongType,
       fixed: r.fixed,
     });
     const out =
@@ -153,14 +173,17 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
             missing: results[0].missing,
             extra: results[0].extra,
             empty: results[0].empty,
+            wrongType: results[0].wrongType,
             fixed: results[0].fixed,
             invalid: { env: safeInvalid(results[0].invalid), example: safeInvalid(example.invalid) },
+            unknownTypes: types.unknown,
           }
         : {
             ok: allOk,
             example: args.example,
             files: results.map((r) => ({ ...fileJson(r), invalid: safeInvalid(r.invalid) })),
             invalid: { example: safeInvalid(example.invalid) },
+            unknownTypes: types.unknown,
           };
     stdout.write(JSON.stringify(out, null, 2) + '\n');
     return code;
@@ -189,6 +212,12 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
     section(`Missing in ${r.env}`, r.missing, red);
     section(`Not in ${args.example}`, r.extra, args.strict ? red : yellow);
     section(`Empty in ${r.env}`, r.empty, args.strict ? red : yellow);
+    // The value itself is never printed: it may be a secret.
+    section(
+      `Wrong type in ${r.env}`,
+      r.wrongType.map(({ key, expected }) => `${key} (expected ${expected})`),
+      red,
+    );
     for (const { line } of r.invalid) {
       lines.push(yellow(`Warning: ${r.env}:${line} is not a valid KEY=value line`));
     }
@@ -198,9 +227,14 @@ export function run(argv, { stdout = process.stdout, stderr = process.stderr, ve
     return lines.join('\n');
   });
 
-  const tail = example.invalid.map(({ line }) =>
-    yellow(`Warning: ${args.example}:${line} is not a valid KEY=value line`),
-  );
+  const tail = [
+    ...example.invalid.map(({ line }) =>
+      yellow(`Warning: ${args.example}:${line} is not a valid KEY=value line`),
+    ),
+    ...types.unknown.map(({ line, type }) =>
+      yellow(`Warning: ${args.example}:${line} has unknown type "${type}" (known: ${TYPES.join(', ')})`),
+    ),
+  ];
 
   stdout.write([blocks.join('\n\n'), ...tail].join('\n') + '\n');
   return code;
