@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Type checks: add `# type: number` (or `integer`, `boolean`, `url`, `email`) after a value in `.env.example`, and envmatch fails when the value in `.env` has the wrong type. Values are never printed. Unknown types are reported as warnings ([#2](https://github.com/rakshitGit99/envmatch/issues/2))
+- `--json` output has new `wrongType` and `unknownTypes` fields
+- Library: new `typeHints`, `checkTypes`, `checkValue` and `TYPES` exports; `parseEnv` also returns the inline `comments`
+- Fix: `KEY= # comment` is now read as an empty value (like dotenv), not as the comment text
+
 ## 0.3.0
 
 - Check several env files at once: repeat `--env` (`-e .env -e .env.test`). Each file gets its own report; the exit code is 1 if any file has missing keys; `--fix` fixes each file; `--json` returns a `files` array (single-file JSON output is unchanged) ([#1](https://github.com/rakshitGit99/envmatch/issues/1))

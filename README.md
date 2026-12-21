@@ -9,6 +9,8 @@
 - Zero dependencies
 - Understands real dotenv syntax: `export`, quotes, inline comments, multi-line values
 - `--fix` adds missing keys for you, or creates `.env` on a fresh checkout
+- Optional type checks (`# type: number`, `url`, `boolean`, …) catch `PORT=abc` typos
+- Checks several env files at once
 - Clear exit codes for scripts and CI, plus a ready-made GitHub Action
 - JSON output for tooling
 
@@ -73,6 +75,7 @@ envmatch --json                       # machine-readable output
 | **Missing** | key is in `.env.example` but not in `.env` | yes |
 | **Extra** | key is in `.env` but not in `.env.example` | only with `--strict` |
 | **Empty** | key is empty in `.env` but has a value in `.env.example` | only with `--strict` |
+| **Wrong type** | value doesn't match a `# type:` hint in `.env.example` | yes |
 
 Lines that aren't valid `KEY=value` assignments are reported as warnings, with their line numbers.
 
@@ -81,8 +84,37 @@ Lines that aren't valid `KEY=value` assignments are reported as warnings, with t
 | Code | Meaning |
 |---|---|
 | `0` | everything matches |
-| `1` | keys are missing in any file (or, with `--strict`, extra or empty keys were found) |
+| `1` | keys are missing or have the wrong type in any file (or, with `--strict`, extra or empty keys were found) |
 | `2` | usage error, or a file could not be found or read |
+
+### Checking value types
+
+Add a type hint as a comment after a value in `.env.example`:
+
+```bash
+PORT=3000                     # type: number
+DEBUG=false                   # type: boolean
+API_URL=https://example.com   # type: url
+ADMIN_EMAIL=admin@example.com # type: email
+WORKERS=4                     # how many workers, type: integer
+```
+
+```console
+$ npx @rakshitgit99/envmatch
+Wrong type in .env (2):
+  - PORT (expected number)
+  - DEBUG (expected boolean)
+```
+
+| Type | Accepts |
+|---|---|
+| `number` | `3000`, `-1`, `3.14`, `1e3` |
+| `integer` | `42`, `-7` |
+| `boolean` | `true`/`false`, `1`/`0`, `yes`/`no`, `on`/`off` (any case) |
+| `url` | anything with a scheme, like `https://…`, `postgres://…`, `redis://…` |
+| `email` | `name@domain.tld` |
+
+Only keys with a hint are checked, so existing files keep working. Empty values are left to the **Empty** check. envmatch never prints the value itself, because it may be a secret. An unknown type (like `# type: colour`) is reported as a warning.
 
 ### Checking several env files
 
@@ -113,7 +145,7 @@ Added to .env (2):
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: rakshitGit99/envmatch@v0.3.0
+- uses: rakshitGit99/envmatch@v0.4.0
   with:
     env: .env.ci            # default: .env (several files: one per line)
     example: .env.example   # default: .env.example
@@ -152,12 +184,15 @@ npx envmatch --quiet || echo "Your .env is out of date with .env.example"
 
 ```js
 import { readFileSync } from 'node:fs';
-import { parseEnv, compareEnv } from '@rakshitgit99/envmatch';
+import { parseEnv, compareEnv, typeHints, checkTypes } from '@rakshitgit99/envmatch';
 
 const env = parseEnv(readFileSync('.env', 'utf8')).vars;
-const example = parseEnv(readFileSync('.env.example', 'utf8')).vars;
+const example = parseEnv(readFileSync('.env.example', 'utf8'));
 
-const { missing, extra, empty } = compareEnv(env, example);
+const { missing, extra, empty } = compareEnv(env, example.vars);
+
+const { hints } = typeHints(example.comments);
+const wrongType = checkTypes(env, hints); // [{ key, expected }]
 ```
 
 ## Contributing
